@@ -15,8 +15,8 @@ function jsonResponse(status, value, headers = {}) {
 
 function getPassword() {
   const password = process.env.APP_PASSWORD
-  if (!password || password.length < 20) {
-    throw Object.assign(new Error('Set APP_PASSWORD to a unique password of at least 20 characters in Netlify environment variables.'), { status: 503 })
+  if (!password || password.length < 11) {
+    throw Object.assign(new Error('Set APP_PASSWORD to a unique password of at least 11 characters in Netlify environment variables.'), { status: 503 })
   }
   return password
 }
