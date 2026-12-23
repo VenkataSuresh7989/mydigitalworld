@@ -16,7 +16,7 @@ This starts the Vue development server and the local JSON API. The local API sto
 The Netlify build publishes the Vue app and routes `/api/*` to a serverless function. App content and image files are stored in the persistent `mydigitalworld` Netlify Blobs store. Each image uploads separately to stay within Netlify's function request-size limits.
 
 1. Push this project to a Git provider and import it as a site in Netlify. The included `netlify.toml` configures the build.
-2. In Netlify environment variables, set `APP_PASSWORD` to a unique password with at least 11 characters. Give it the **Functions** scope. Do not put this value in source code or a `VUE_APP_*` variable. Longer passwords are strongly recommended for a public site.
+2. In Netlify environment variables, set `APP_PASSWORD` to a unique password. Give it the **Functions** scope. Do not put this value in source code or a `VUE_APP_*` variable. Use a long password for a public site.
 3. Deploy the site. The API requires a server-validated, HttpOnly session cookie; all workspace and image endpoints require sign-in.
 4. This working copy's local workspace data was cleared. Skip migration to start with a clean, empty workspace. If you have a separate JSON backup to import, place it at `server/data/database.json`, then create a Netlify personal access token and get the site's ID. In PowerShell, set them for the current terminal and run:
 
