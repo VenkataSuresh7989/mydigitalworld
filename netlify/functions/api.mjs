@@ -47,7 +47,11 @@ function sanitizeDatabase(data) {
     ...data,
     tabs: data.tabs.map(tab => ({
       ...tab,
-      images: tab.images.map(({ data: _imageData, ...image }) => image)
+      images: tab.images.map(image => {
+        const metadata = { ...image }
+        delete metadata.data
+        return metadata
+      })
     }))
   }
 }
