@@ -186,7 +186,7 @@
                   role="combobox"
                   aria-label="Field type"
                   aria-haspopup="listbox"
-                  aria-controls="field-type-menu"
+                  aria-controls="field-type-options"
                   :aria-expanded="fieldTypeMenuOpen"
                   @click="toggleFieldTypeMenu"
                   @keydown.down.prevent="openFieldTypeMenu"
@@ -228,7 +228,11 @@
                     <button v-if="editUnlocked" class="button button-small button-danger" type="button" @click="deleteField(field)">Delete</button>
                   </div>
                 </div>
-                <div v-if="field.type === 'direct'" class="field-body field-value">{{ field.value || 'No value entered.' }}</div>
+                <div v-if="field.type === 'direct'" class="direct-value-list">
+                  <div v-for="(value, index) in directValues(field)" :key="`${field.id}-${index}`" class="field-body field-value preserve-lines">
+                    {{ value || 'No value entered.' }}
+                  </div>
+                </div>
                 <dl v-else-if="field.type === 'keyValue'" class="key-value-list">
                   <template v-for="(pair, index) in field.pairs" :key="`${field.id}-${index}`">
                     <dt>{{ pair.key }}</dt>
@@ -241,10 +245,10 @@
                   <p v-else class="muted">No text entered.</p>
                   <div v-if="field.images?.length" class="image-grid">
                     <button v-for="image in field.images" :key="image.id" class="image-thumbnail" type="button" :aria-label="`Zoom ${image.name || 'uploaded image'}`" @click="openImage(image)">
-                      <img :src="image.url" :alt="image.name || field.label">
+                      <img :src="image.url" :alt="image.name || field.label" loading="lazy">
                     </button>
                   </div>
-                  <p v-if="field.imageIds?.length" class="image-count">{{ field.images?.length || 0 }} of {{ field.imageIds.length }} image(s) loaded</p>
+                  <p v-if="field.imageIds?.length" class="image-count">{{ field.images?.length || 0 }} of {{ field.imageIds.length }} image(s)</p>
                 </div>
               </article>
             </section>
@@ -257,27 +261,26 @@
       <div
         v-if="fieldTypeMenuOpen"
         ref="fieldTypeMenu"
-        id="field-type-menu"
         class="field-type-menu"
-        role="listbox"
-        aria-label="Choose field type"
         :style="fieldTypeMenuStyle"
         @keydown.esc.prevent="closeFieldTypeMenu(true)"
       >
-        <button
-          v-for="option in fieldTypeOptions"
-          :key="option.value"
-          class="field-type-option"
-          :class="{ 'field-type-option-active': newFieldType === option.value }"
-          type="button"
-          role="option"
-          :aria-selected="newFieldType === option.value"
-          @click="selectFieldType(option.value)"
-        >
-          <span class="field-type-option-icon" aria-hidden="true">{{ fieldIcon(option.value) }}</span>
-          <span>{{ option.label }}</span>
-          <span v-if="newFieldType === option.value" class="field-type-check" aria-hidden="true">✓</span>
-        </button>
+        <div id="field-type-options" role="listbox" aria-label="Choose field type">
+          <button
+            v-for="option in fieldTypeOptions"
+            :key="option.value"
+            class="field-type-option"
+            :class="{ 'field-type-option-active': newFieldType === option.value }"
+            type="button"
+            role="option"
+            :aria-selected="newFieldType === option.value"
+            @click="selectFieldType(option.value)"
+          >
+            <span class="field-type-option-icon" aria-hidden="true">{{ fieldIcon(option.type) }}</span>
+            <span>{{ option.label }}</span>
+            <span v-if="newFieldType === option.value" class="field-type-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
       </div>
     </Teleport>
 
@@ -297,26 +300,47 @@
       </section>
     </div>
 
-    <div v-if="unlockDialogOpen" class="modal-backdrop" @click.self="closeUnlockDialog">
+    <div v-if="unlockDialogOpen" class="modal-backdrop unlock-backdrop" @click.self="closeUnlockDialog">
       <section class="modal-card unlock-card" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
         <button class="modal-close icon-button" type="button" aria-label="Close dialog" @click="closeUnlockDialog">×</button>
-        <p class="eyebrow">PROTECTED ACTIONS</p>
-        <h2 id="unlock-title">Unlock editing</h2>
-        <p class="muted unlock-description">Enter the edit password to enable rename and delete actions.</p>
-        <form class="modal-form" @submit.prevent="unlockEditing">
+        <div class="unlock-heading">
+          <span class="unlock-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <rect x="5" y="10" width="14" height="11" rx="2.5"></rect>
+              <path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"></path>
+            </svg>
+          </span>
+          <div class="unlock-title-group">
+            <p class="eyebrow">PROTECTED ACTIONS</p>
+            <h2 id="unlock-title">Unlock editing</h2>
+          </div>
+        </div>
+        <p id="edit-password-hint" class="muted unlock-description">Enter your edit password to enable rename and delete controls.</p>
+        <form class="modal-form unlock-form" @submit.prevent="unlockEditing">
           <label for="edit-password">Edit password</label>
-          <input
-            id="edit-password"
-            v-model="unlockPassword"
-            type="password"
-            autocomplete="current-password"
-            placeholder="Enter edit password"
-            required
-          >
-          <p v-if="unlockError" class="form-error" role="alert">{{ unlockError }}</p>
-          <div class="modal-actions">
+          <div class="unlock-input-shell">
+            <svg class="unlock-input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="5" y="10" width="14" height="11" rx="2.5"></rect>
+              <path d="M8 10V7a4 4 0 1 1 8 0v3"></path>
+            </svg>
+            <input
+              id="edit-password"
+              v-model="unlockPassword"
+              type="password"
+              autocomplete="current-password"
+              aria-describedby="edit-password-hint"
+              placeholder="Enter edit password"
+              required
+              autofocus
+            >
+          </div>
+          <p v-if="unlockError" class="form-error unlock-error" role="alert">{{ unlockError }}</p>
+          <div class="modal-actions unlock-actions">
             <button class="button button-subtle" type="button" @click="closeUnlockDialog">Cancel</button>
-            <button class="button button-primary" type="submit">Unlock</button>
+            <button class="button button-primary" type="submit">
+              <span>Unlock</span>
+              <span class="unlock-submit-icon" aria-hidden="true">→</span>
+            </button>
           </div>
         </form>
       </section>
@@ -332,8 +356,14 @@
           <input id="field-label" v-model="fieldEditor.label" type="text" maxlength="100" placeholder="Give this field a name" required>
 
           <template v-if="fieldEditor.type === 'direct'">
-            <label for="direct-value">Value</label>
-            <textarea id="direct-value" v-model="fieldEditor.value" rows="5" placeholder="Enter a value"></textarea>
+            <div class="subform-heading">
+              <div><label>Values</label><p class="muted small-text">Add one or more values.</p></div>
+              <button class="button button-small button-subtle" type="button" @click="addValue">+ Add Value</button>
+            </div>
+            <div v-for="(value, index) in fieldEditor.values" :key="index" class="direct-value-editor">
+              <textarea v-model="fieldEditor.values[index]" rows="3" :aria-label="`Value ${index + 1}`" placeholder="Enter a value"></textarea>
+              <button class="icon-button danger-on-hover" type="button" :aria-label="`Remove value ${index + 1}`" @click="removeValue(index)">×</button>
+            </div>
           </template>
 
           <template v-else-if="fieldEditor.type === 'keyValue'">
@@ -393,20 +423,8 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  serverTimestamp,
-  setDoc,
-  writeBatch
-} from 'firebase/firestore'
-import { db } from '@/firebase'
 
 const SESSION_KEY = 'mydigitalworld-session-expiry'
-const SESSION_DURATION = 60 * 60 * 1000
 const MAX_IMAGES = 10
 const MAX_IMAGE_BYTES = 650 * 1024
 
@@ -443,16 +461,18 @@ const fieldsUnsubscribe = ref(null)
 const fieldsLoadToken = ref(0)
 const mobileQuery = ref(null)
 const imageUrlCache = new Map()
+const pollTimer = ref(null)
 const zoomedImage = ref(null)
+let refreshInProgress = false
 const newFieldType = ref('direct')
-const fieldTypeOptions = [
-  { value: 'direct', label: 'Direct field' },
-  { value: 'keyValue', label: 'Key–value field' },
-  { value: 'textImages', label: 'Text and images' }
+const builtInFieldTypes = [
+  { value: 'direct', label: 'Direct field', type: 'direct' },
+  { value: 'keyValue', label: 'Key–value field', type: 'keyValue' },
+  { value: 'textImages', label: 'Text and images', type: 'textImages' }
 ]
+const fieldTypeOptions = builtInFieldTypes
 
-const isAuthenticated = ref(checkStoredSession())
-const configuredPassword = process.env.VUE_APP_LOGIN_PASSWORD || 'Suresh@7989'
+const isAuthenticated = ref(false)
 const configuredEditPassword = process.env.VUE_APP_EDIT_PASSWORD || 'MVS'
 
 const selectedTab = computed(() => tabs.value.find(tab => tab.id === selectedTabId.value) || null)
@@ -470,7 +490,7 @@ const fieldEditor = reactive({
   id: '',
   type: 'direct',
   label: '',
-  value: '',
+  values: [''],
   pairs: [],
   text: '',
   images: [],
@@ -483,8 +503,14 @@ const nameDialogTitle = computed(() => ({
   'create-frame': 'Create a frame',
   'rename-frame': 'Rename frame'
 }[nameDialog.kind] || 'Name'))
-const nameDialogEyebrow = computed(() => nameDialog.kind.includes('frame') ? 'FRAME' : 'TAB')
-const nameDialogLabel = computed(() => nameDialog.kind.includes('frame') ? 'Frame name' : 'Tab name')
+const nameDialogEyebrow = computed(() => {
+  if (nameDialog.kind.includes('frame')) return 'FRAME'
+  return 'TAB'
+})
+const nameDialogLabel = computed(() => {
+  if (nameDialog.kind.includes('frame')) return 'Frame name'
+  return 'Tab name'
+})
 const fieldTypeMenuStyle = computed(() => ({
   top: `${fieldTypeMenuPosition.value.top}px`,
   left: `${fieldTypeMenuPosition.value.left}px`,
@@ -496,16 +522,6 @@ watch(themeDark, dark => {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   localStorage.setItem('mydigitalworld-theme', dark ? 'dark' : 'light')
 }, { immediate: true })
-
-function checkStoredSession() {
-  const expiry = Number(sessionStorage.getItem(SESSION_KEY))
-  if (Number.isFinite(expiry) && expiry > Date.now()) {
-    loginExpiry.value = expiry
-    return true
-  }
-  sessionStorage.removeItem(SESSION_KEY)
-  return false
-}
 
 function clearLoginTimer() {
   if (loginTimer.value) {
@@ -524,20 +540,42 @@ function scheduleLogout() {
   loginTimer.value = window.setTimeout(() => logout(true), remaining)
 }
 
-function login() {
-  if (loginPassword.value !== configuredPassword) {
-    loginError.value = 'That password is not correct. Please try again.'
-    return
+async function restoreSession() {
+  try {
+    const session = await requestJson('/api/session')
+    if (!session.authenticated) {
+      sessionStorage.removeItem(SESSION_KEY)
+      return
+    }
+    loginExpiry.value = session.expiresAt
+    sessionStorage.setItem(SESSION_KEY, String(session.expiresAt))
+    isAuthenticated.value = true
+    scheduleLogout()
+  } catch (error) {
+    loginError.value = `Could not connect to the app: ${error.message}`
   }
-  loginError.value = ''
-  loginPassword.value = ''
-  loginExpiry.value = Date.now() + SESSION_DURATION
-  sessionStorage.setItem(SESSION_KEY, String(loginExpiry.value))
-  isAuthenticated.value = true
-  scheduleLogout()
+}
+
+async function login() {
+  try {
+    const session = await requestJson('/api/login', {
+      method: 'POST',
+      body: JSON.stringify({ password: loginPassword.value })
+    })
+    loginError.value = ''
+    loginPassword.value = ''
+    loginExpiry.value = session.expiresAt
+    sessionStorage.setItem(SESSION_KEY, String(session.expiresAt))
+    isAuthenticated.value = true
+  } catch (error) {
+    loginError.value = error.message || 'That password is not correct. Please try again.'
+  }
 }
 
 function logout(expired = false) {
+  if (isAuthenticated.value) {
+    fetch('/api/logout', { method: 'POST' }).catch(error => console.error('Could not end session:', error))
+  }
   sessionStorage.removeItem(SESSION_KEY)
   clearLoginTimer()
   editUnlocked.value = false
@@ -552,7 +590,7 @@ function logout(expired = false) {
   closeFieldEditor()
   closeNameDialog()
   stopListeners()
-  revokeImageUrls()
+  clearImageCache()
   if (expired) loginError.value = 'Your one-hour session expired. Please sign in again.'
 }
 
@@ -571,8 +609,7 @@ function stopListeners() {
   fieldsUnsubscribe.value = null
 }
 
-function revokeImageUrls() {
-  imageUrlCache.forEach(image => URL.revokeObjectURL(image.url))
+function clearImageCache() {
   imageUrlCache.clear()
 }
 
@@ -581,30 +618,94 @@ function reportError(error, context) {
   errorMessage.value = `${context}: ${error.message || 'Please try again.'}`
 }
 
+async function requestJson(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers
+    }
+  })
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('The JSON API did not respond. Stop any old Vue-only server and restart with npm run serve.')
+  }
+  const result = await response.json()
+  if (response.status === 401) {
+    sessionStorage.removeItem(SESSION_KEY)
+    isAuthenticated.value = false
+  }
+  if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`)
+  return result
+}
+
+function runAction(action) {
+  return requestJson('/api/actions', { method: 'POST', body: JSON.stringify(action) })
+}
+
+async function refreshAfterAction() {
+  try {
+    await refreshCurrentData()
+  } catch (error) {
+    reportError(error, 'Could not refresh data')
+  }
+}
+
 function sortByCreatedAt(items) {
   return items.sort((a, b) => {
-    const timeA = a.createdAt?.toMillis?.() || 0
-    const timeB = b.createdAt?.toMillis?.() || 0
+    const timeA = a.createdAt?.toMillis?.() || Number(a.createdAt) || Date.parse(a.createdAt) || 0
+    const timeB = b.createdAt?.toMillis?.() || Number(b.createdAt) || Date.parse(b.createdAt) || 0
     return timeA - timeB || a.name.localeCompare(b.name)
   })
 }
 
-function startTabsListener() {
-  loadingTabs.value = true
-  tabsUnsubscribe.value = onSnapshot(
-    collection(db, 'tabs'),
-    snapshot => {
-      tabs.value = sortByCreatedAt(snapshot.docs.map(item => ({ id: item.id, ...item.data() })))
-      loadingTabs.value = false
-      if (!tabs.value.some(tab => tab.id === selectedTabId.value)) {
-        selectedTabId.value = tabs.value[0]?.id || ''
-      }
-    },
-    error => {
-      loadingTabs.value = false
-      reportError(error, 'Could not load tabs')
+async function refreshCurrentData() {
+  if (refreshInProgress) return
+  refreshInProgress = true
+  try {
+    const query = new URLSearchParams()
+    if (selectedTabId.value) query.set('tabId', selectedTabId.value)
+    if (selectedFrameId.value) query.set('frameId', selectedFrameId.value)
+    const workspace = await requestJson(`/api/workspace?${query.toString()}`)
+    tabs.value = sortByCreatedAt(workspace.tabs)
+    loadingTabs.value = false
+    if (!tabs.value.some(tab => tab.id === selectedTabId.value)) {
+      selectedTabId.value = tabs.value[0]?.id || ''
     }
-  )
+    if (!isAuthenticated.value) return
+    const tabId = selectedTabId.value
+    frames.value = sortByCreatedAt(workspace.frames)
+    if (!frames.value.some(frame => frame.id === selectedFrameId.value)) {
+      selectedFrameId.value = frames.value[0]?.id || ''
+    }
+    const frameId = selectedFrameId.value
+    const token = fieldsLoadToken.value + 1
+    fieldsLoadToken.value = token
+    if (!tabId || !frameId || !workspace.fields) {
+      fields.value = []
+      loadingFields.value = false
+      return
+    }
+    hydrateFields(tabId, frameId, sortByCreatedAt(workspace.fields), token)
+  } finally {
+    refreshInProgress = false
+  }
+}
+
+function startTabsListener() {
+  if (pollTimer.value) window.clearInterval(pollTimer.value)
+  loadingTabs.value = true
+  refreshCurrentData().catch(error => {
+    loadingTabs.value = false
+    reportError(error, 'Could not load tabs')
+  })
+  pollTimer.value = window.setInterval(() => {
+    if (document.visibilityState !== 'visible') return
+    refreshCurrentData().catch(error => reportError(error, 'Could not refresh data'))
+  }, 5000)
+  tabsUnsubscribe.value = () => {
+    if (pollTimer.value) window.clearInterval(pollTimer.value)
+    pollTimer.value = null
+  }
 }
 
 function watchFrames(tabId) {
@@ -615,43 +716,31 @@ function watchFrames(tabId) {
   frames.value = []
   fields.value = []
   selectedFrameId.value = ''
-  revokeImageUrls()
+  clearImageCache()
   if (!tabId || !isAuthenticated.value) return
 
-  framesUnsubscribe.value = onSnapshot(
-    collection(db, 'tabs', tabId, 'frames'),
-    snapshot => {
-      frames.value = sortByCreatedAt(snapshot.docs.map(item => ({ id: item.id, ...item.data() })))
-      if (!frames.value.some(frame => frame.id === selectedFrameId.value)) {
-        selectedFrameId.value = frames.value[0]?.id || ''
-      }
-    },
-    error => reportError(error, 'Could not load frames')
-  )
+  requestJson(`/api/tabs/${encodeURIComponent(tabId)}/frames`).then(rawFrames => {
+    if (selectedTabId.value !== tabId) return
+    frames.value = sortByCreatedAt(rawFrames)
+    if (!frames.value.some(frame => frame.id === selectedFrameId.value)) {
+      selectedFrameId.value = frames.value[0]?.id || ''
+    }
+  }).catch(error => reportError(error, 'Could not load frames'))
 }
 
-function toImageUrl(id, data) {
-  const cached = imageUrlCache.get(id)
+function toImageUrl(data) {
+  const cached = imageUrlCache.get(data.id)
   if (cached) return cached
-  const binary = atob(data.data)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-  const url = URL.createObjectURL(new Blob([bytes], { type: data.contentType || 'application/octet-stream' }))
-  const image = { id, url, name: data.name || 'Uploaded image' }
-  imageUrlCache.set(id, image)
+  const image = { id: data.id, url: data.url, name: data.name || 'Uploaded image' }
+  imageUrlCache.set(data.id, image)
   return image
 }
 
-async function hydrateFields(tabId, frameId, rawFields, token) {
-  const hydrated = await Promise.all(rawFields.map(async field => {
-    const images = await Promise.all((field.imageIds || []).map(async id => {
-      const cached = imageUrlCache.get(id)
-      if (cached) return cached
-      const imageSnapshot = await getDoc(doc(db, 'tabs', tabId, 'images', id))
-      if (!imageSnapshot.exists()) return null
-      return toImageUrl(id, imageSnapshot.data())
-    }))
-    return { ...field, frameId, images: images.filter(Boolean) }
+function hydrateFields(tabId, frameId, rawFields, token) {
+  const hydrated = rawFields.map(field => ({
+    ...field,
+    frameId,
+    images: (field.images || []).map(toImageUrl)
   }))
   if (token === fieldsLoadToken.value && selectedTabId.value === tabId && selectedFrameId.value === frameId) {
     fields.value = hydrated
@@ -669,22 +758,14 @@ function watchFields(tabId, frameId) {
     loadingFields.value = false
     return
   }
-  fieldsUnsubscribe.value = onSnapshot(
-    collection(db, 'tabs', tabId, 'frames', frameId, 'fields'),
-    snapshot => {
-      const token = fieldsLoadToken.value + 1
-      fieldsLoadToken.value = token
-      const rawFields = sortByCreatedAt(snapshot.docs.map(item => ({ id: item.id, ...item.data() })))
-      hydrateFields(tabId, frameId, rawFields, token).catch(error => {
-        loadingFields.value = false
-        reportError(error, 'Could not load field images')
-      })
-    },
-    error => {
-      loadingFields.value = false
-      reportError(error, 'Could not load fields')
-    }
-  )
+  const token = fieldsLoadToken.value + 1
+  fieldsLoadToken.value = token
+  requestJson(`/api/tabs/${encodeURIComponent(tabId)}/frames/${encodeURIComponent(frameId)}/fields`).then(rawFields => {
+    hydrateFields(tabId, frameId, sortByCreatedAt(rawFields), token)
+  }).catch(error => {
+    loadingFields.value = false
+    reportError(error, 'Could not load fields')
+  })
 }
 
 watch(isAuthenticated, authenticated => {
@@ -731,7 +812,7 @@ function updateFieldTypeMenuPosition() {
   const rect = trigger.getBoundingClientRect()
   const margin = 12
   const gap = 6
-  const idealHeight = 3 * 44 + 14
+  const idealHeight = fieldTypeOptions.length * 44 + 14
   const viewportHeight = window.innerHeight
   const viewportWidth = window.innerWidth
   const below = Math.max(0, viewportHeight - rect.bottom - margin - gap)
@@ -793,7 +874,7 @@ function closeUnlockDialog() {
 }
 
 function unlockEditing() {
-  if (unlockPassword.value !== configuredEditPassword) {
+  if (unlockPassword.value.trim() !== configuredEditPassword) {
     unlockError.value = 'That edit password is not correct. Please try again.'
     return
   }
@@ -840,23 +921,22 @@ async function submitNameDialog() {
   errorMessage.value = ''
   try {
     if (nameDialog.kind === 'create-tab') {
-      const newTab = doc(collection(db, 'tabs'))
-      await setDoc(newTab, { name, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+      const newTab = await runAction({ action: 'createTab', name })
       selectedTabId.value = newTab.id
       noticeMessage.value = 'Tab created.'
     } else if (nameDialog.kind === 'rename-tab') {
-      await setDoc(doc(db, 'tabs', nameDialog.id), { name, updatedAt: serverTimestamp() }, { merge: true })
+      await runAction({ action: 'renameTab', tabId: nameDialog.id, name })
       noticeMessage.value = 'Tab renamed.'
     } else if (nameDialog.kind === 'create-frame') {
       const tabId = selectedTabId.value
-      const newFrame = doc(collection(db, 'tabs', tabId, 'frames'))
-      await setDoc(newFrame, { name, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+      const newFrame = await runAction({ action: 'createFrame', tabId, name })
       selectedFrameId.value = newFrame.id
       noticeMessage.value = 'Frame created.'
     } else if (nameDialog.kind === 'rename-frame') {
-      await setDoc(doc(db, 'tabs', selectedTabId.value, 'frames', nameDialog.id), { name, updatedAt: serverTimestamp() }, { merge: true })
+      await runAction({ action: 'renameFrame', tabId: selectedTabId.value, frameId: nameDialog.id, name })
       noticeMessage.value = 'Frame renamed.'
     }
+    await refreshAfterAction()
     closeNameDialog()
   } catch (error) {
     reportError(error, 'Could not save name')
@@ -865,32 +945,14 @@ async function submitNameDialog() {
   }
 }
 
-async function deleteDocumentsInChunks(references) {
-  for (let start = 0; start < references.length; start += 450) {
-    const batch = writeBatch(db)
-    references.slice(start, start + 450).forEach(reference => batch.delete(reference))
-    await batch.commit()
-  }
-}
-
 async function deleteTab(tab) {
   if (!editUnlocked.value) return
   if (!window.confirm(`Delete "${tab.name}" and all its frames, fields, and images? This cannot be undone.`)) return
   errorMessage.value = ''
   try {
-    const tabPath = ['tabs', tab.id]
-    const frameSnapshot = await getDocs(collection(db, ...tabPath, 'frames'))
-    const refs = []
-    const imageSnapshot = await getDocs(collection(db, ...tabPath, 'images'))
-    imageSnapshot.docs.forEach(image => refs.push(image.ref))
-    for (const frame of frameSnapshot.docs) {
-      const fieldsSnapshot = await getDocs(collection(db, ...tabPath, 'frames', frame.id, 'fields'))
-      fieldsSnapshot.docs.forEach(field => refs.push(field.ref))
-      refs.push(frame.ref)
-    }
-    refs.push(doc(db, ...tabPath))
-    await deleteDocumentsInChunks(refs)
+    await runAction({ action: 'deleteTab', tabId: tab.id })
     if (selectedTabId.value === tab.id) selectedTabId.value = ''
+    await refreshAfterAction()
     noticeMessage.value = 'Tab and its content deleted.'
   } catch (error) {
     reportError(error, 'Could not delete tab')
@@ -902,16 +964,8 @@ async function deleteFrame(frame) {
   if (!window.confirm(`Delete frame "${frame.name}" and all of its fields?`)) return
   errorMessage.value = ''
   try {
-    const frameRef = doc(db, 'tabs', selectedTabId.value, 'frames', frame.id)
-    const fieldSnapshot = await getDocs(collection(db, 'tabs', selectedTabId.value, 'frames', frame.id, 'fields'))
-    const imageSnapshot = await getDocs(collection(db, 'tabs', selectedTabId.value, 'images'))
-    const usedImageIds = new Set(fieldSnapshot.docs.flatMap(field => field.data().imageIds || []))
-    const refs = fieldSnapshot.docs.map(field => field.ref)
-    imageSnapshot.docs.forEach(image => {
-      if (usedImageIds.has(image.id)) refs.push(image.ref)
-    })
-    refs.push(frameRef)
-    await deleteDocumentsInChunks(refs)
+    await runAction({ action: 'deleteFrame', tabId: selectedTabId.value, frameId: frame.id })
+    await refreshAfterAction()
     noticeMessage.value = 'Frame and its fields deleted.'
   } catch (error) {
     reportError(error, 'Could not delete frame')
@@ -919,21 +973,25 @@ async function deleteFrame(frame) {
 }
 
 function fieldTypeLabel(type) {
-  return { direct: 'Direct field', keyValue: 'Key–value field', textImages: 'Text and images' }[type] || 'Field'
+  const option = fieldTypeOptions.find(item => item.value === type)
+  return option?.label || { direct: 'Direct field', keyValue: 'Key–value field', textImages: 'Text and images' }[type] || 'Field'
 }
 
 function fieldIcon(type) {
-  return { direct: '*', keyValue: '↔', textImages: '▧' }[type] || '•'
+  const option = fieldTypeOptions.find(item => item.value === type)
+  const resolvedType = option?.type || type
+  return { direct: '*', keyValue: '↔', textImages: '▧' }[resolvedType] || '•'
 }
 
 function openFieldEditor(field = null) {
   if (!selectedTabId.value || !selectedFrameId.value) return
   if (field && !editUnlocked.value) return
   editorError.value = ''
+  const selectedOption = fieldTypeOptions.find(option => option.value === (field?.type || newFieldType.value))
   fieldEditor.id = field?.id || ''
-  fieldEditor.type = field?.type || newFieldType.value
+  fieldEditor.type = field?.type || selectedOption?.type || 'direct'
   fieldEditor.label = field?.label || ''
-  fieldEditor.value = field?.value || ''
+  fieldEditor.values = field?.values?.length ? [...field.values] : [field?.value || '']
   fieldEditor.pairs = field?.pairs?.length ? field.pairs.map(pair => ({ key: pair.key, value: pair.value })) : [{ key: '', value: '' }]
   fieldEditor.text = field?.text || ''
   fieldEditor.images = field?.images?.map(image => ({ ...image, file: null })) || []
@@ -944,6 +1002,7 @@ function openFieldEditor(field = null) {
 function closeFieldEditor() {
   fieldEditor.open = false
   fieldEditor.id = ''
+  fieldEditor.values = ['']
   fieldEditor.images = []
   fieldEditor.originalImageIds = []
   editorError.value = ''
@@ -951,6 +1010,19 @@ function closeFieldEditor() {
 
 function addPair() {
   fieldEditor.pairs.push({ key: '', value: '' })
+}
+
+function addValue() {
+  fieldEditor.values.push('')
+}
+
+function removeValue(index) {
+  fieldEditor.values.splice(index, 1)
+  if (fieldEditor.values.length === 0) addValue()
+}
+
+function directValues(field) {
+  return field.values?.length ? field.values : [field.value || '']
 }
 
 function removePair(index) {
@@ -1042,25 +1114,33 @@ async function saveField() {
   }
   savingField.value = true
   const isEditing = Boolean(fieldEditor.id)
+  const uploadedImageIds = []
+  let tabId = ''
+  let frameId = ''
+  let fieldId = ''
   try {
-    const tabId = selectedTabId.value
-    const frameId = selectedFrameId.value
-    const fieldId = fieldEditor.id || doc(collection(db, 'tabs', tabId, 'frames', frameId, 'fields')).id
-    const batch = writeBatch(db)
+    tabId = selectedTabId.value
+    frameId = selectedFrameId.value
+    fieldId = fieldEditor.id || crypto.randomUUID()
     const imageIds = []
-    for (const image of fieldEditor.images) {
+    for (const image of fieldEditor.type === 'textImages' ? fieldEditor.images : []) {
       if (image.file) {
-        const imageRef = doc(collection(db, 'tabs', tabId, 'images'))
+        const imageId = crypto.randomUUID()
         const data = await fileToBase64(image.file)
-        batch.set(imageRef, {
-          data,
-          name: image.name,
-          contentType: image.file.type || 'application/octet-stream',
+        await runAction({
+          action: 'uploadImage',
+          tabId,
           frameId,
           fieldId,
-          createdAt: serverTimestamp()
+          image: {
+            id: imageId,
+            data,
+            name: image.name,
+            contentType: image.file.type || 'application/octet-stream'
+          }
         })
-        imageIds.push(imageRef.id)
+        uploadedImageIds.push(imageId)
+        imageIds.push(imageId)
       } else if (image.id) {
         imageIds.push(image.id)
       }
@@ -1068,23 +1148,34 @@ async function saveField() {
     const fieldData = {
       type: fieldEditor.type,
       label: fieldEditor.label.trim(),
-      value: fieldEditor.type === 'direct' ? fieldEditor.value.trim() : '',
+      values: fieldEditor.type === 'direct' ? fieldEditor.values.map(value => value.trim()) : [],
+      value: fieldEditor.type === 'direct' ? (fieldEditor.values[0] || '').trim() : '',
       pairs: fieldEditor.type === 'keyValue' ? pairs : [],
       text: fieldEditor.type === 'textImages' ? fieldEditor.text.trim() : '',
       imageIds: fieldEditor.type === 'textImages' ? imageIds : [],
-      updatedAt: serverTimestamp()
     }
-    if (!fieldEditor.id) fieldData.createdAt = serverTimestamp()
-    batch.set(doc(db, 'tabs', tabId, 'frames', frameId, 'fields', fieldId), fieldData, { merge: true })
-
     const retainedIds = new Set(imageIds)
-    fieldEditor.originalImageIds.forEach(id => {
-      if (!retainedIds.has(id)) batch.delete(doc(db, 'tabs', tabId, 'images', id))
+    const removeImageIds = fieldEditor.originalImageIds.filter(id => !retainedIds.has(id))
+    await runAction({
+      action: 'saveField',
+      tabId,
+      frameId,
+      fieldId,
+      field: fieldData,
+      images: [],
+      removeImageIds
     })
-    await batch.commit()
+    await refreshAfterAction()
     closeFieldEditor()
     noticeMessage.value = isEditing ? 'Field updated.' : 'Field created.'
   } catch (error) {
+    if (uploadedImageIds.length) {
+      try {
+        await runAction({ action: 'removeUploadedImages', tabId, fieldId, imageIds: uploadedImageIds })
+      } catch (cleanupError) {
+        console.error('Could not clean up uploaded images:', cleanupError)
+      }
+    }
     editorError.value = `Could not save field: ${error.message || 'Please try again.'}`
   } finally {
     savingField.value = false
@@ -1095,10 +1186,13 @@ async function deleteField(field) {
   if (!editUnlocked.value) return
   if (!window.confirm(`Delete field "${field.label}" and its images?`)) return
   try {
-    const batch = writeBatch(db)
-    batch.delete(doc(db, 'tabs', selectedTabId.value, 'frames', selectedFrameId.value, 'fields', field.id))
-    ;(field.imageIds || []).forEach(id => batch.delete(doc(db, 'tabs', selectedTabId.value, 'images', id)))
-    await batch.commit()
+    await runAction({
+      action: 'deleteField',
+      tabId: selectedTabId.value,
+      frameId: selectedFrameId.value,
+      fieldId: field.id
+    })
+    await refreshAfterAction()
     noticeMessage.value = 'Field deleted.'
   } catch (error) {
     reportError(error, 'Could not delete field')
@@ -1124,7 +1218,7 @@ onMounted(() => {
   if (mobileQuery.value.addEventListener) mobileQuery.value.addEventListener('change', handleViewportChange)
   else mobileQuery.value.addListener(handleViewportChange)
   document.addEventListener('visibilitychange', handleVisibilityChange)
-  if (isAuthenticated.value) scheduleLogout()
+  restoreSession()
 })
 
 onBeforeUnmount(() => {
@@ -1134,7 +1228,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateFieldTypeMenuPosition)
   clearLoginTimer()
   stopListeners()
-  revokeImageUrls()
+  clearImageCache()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   if (mobileQuery.value?.removeEventListener) mobileQuery.value.removeEventListener('change', handleViewportChange)
   else mobileQuery.value?.removeListener(handleViewportChange)
@@ -1272,6 +1366,10 @@ select:focus, input:focus, textarea:focus { border-color: #8792ed; box-shadow: 0
 .field-card h3 { overflow-wrap: anywhere; margin: 0; color: #273448; font-size: 14px; }
 .field-card-actions { display: flex; flex: 0 0 auto; gap: 7px; }
 .field-body { margin: 16px 0 0; color: #505d70; font-size: 13px; line-height: 1.75; }
+.direct-value-list { display: grid; gap: 9px; }
+.direct-value-list .field-body { margin: 14px 0 0; }
+.direct-value-editor { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 8px; }
+.direct-value-editor textarea { width: 100%; padding: 10px; font-size: 12px; }
 .field-value { padding: 10px 12px; border-left: 3px solid #6677e9; border-radius: 7px; background: #f2f4ff; color: #3646ad; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 .key-value-list { display: grid; min-width: 0; grid-template-columns: minmax(0, min(32%, 180px)) minmax(0, 1fr); gap: 9px 18px; margin: 17px 0 0; font-size: 12px; }
 .key-value-list dt { color: #8a94a5; }
@@ -1307,7 +1405,24 @@ select:focus, input:focus, textarea:focus { border-color: #8792ed; box-shadow: 0
 .modal-backdrop { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; overflow: auto; padding: 20px; background: #17203380; backdrop-filter: blur(3px); }
 .modal-card { position: relative; width: min(100%, 440px); max-height: calc(100dvh - 40px); overflow: auto; padding: 30px; border: 1px solid #e9edf4; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px #15233a35; }
 .modal-card h2 { margin: 0 0 21px; color: #273448; font-size: 22px; letter-spacing: -.55px; }
-.unlock-description { margin: -12px 0 18px; font-size: 12px; }
+.unlock-card { width: min(100%, 430px); padding: clamp(24px, 5vw, 36px); border-radius: 22px; }
+.unlock-heading { display: flex; align-items: center; gap: 15px; padding-right: 28px; }
+.unlock-icon { display: grid; width: 52px; height: 52px; flex: 0 0 auto; place-items: center; border: 1px solid #e0e5ff; border-radius: 16px; background: linear-gradient(145deg, #f0f2ff, #e8ebff); color: #5969df; }
+.unlock-icon svg { width: 25px; height: 25px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.unlock-title-group .eyebrow { margin-bottom: 5px; }
+.unlock-title-group h2 { margin: 0; font-size: clamp(20px, 5vw, 23px); letter-spacing: -.6px; }
+.unlock-description { margin: 17px 0 20px; font-size: 13px; line-height: 1.6; }
+.unlock-form { gap: 10px; }
+.unlock-form > label { margin: 0; font-size: 12px; }
+.unlock-input-shell { position: relative; }
+.unlock-input-shell input[type="password"] { width: 100%; height: 48px; padding: 0 13px 0 43px; border-color: #dfe4ed; border-radius: 10px; font-size: 13px; }
+.unlock-input-icon { position: absolute; z-index: 1; top: 50%; left: 14px; width: 18px; height: 18px; transform: translateY(-50%); pointer-events: none; stroke: #8a94a5; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.unlock-input-shell input[type="password"]:focus { border-color: #8792ed; box-shadow: 0 0 0 3px #6677e91a; }
+.unlock-error { margin: 0; }
+.unlock-actions { gap: 10px; margin-top: 9px; }
+.unlock-actions .button { min-width: 106px; min-height: 44px; }
+.unlock-submit-icon { font-size: 16px; line-height: 1; transition: transform .15s; }
+.unlock-actions .button-primary:hover .unlock-submit-icon { transform: translateX(2px); }
 .modal-close { position: absolute; top: 16px; right: 16px; }
 .modal-form { display: grid; gap: 9px; }
 .modal-form > label { margin-top: 7px; color: #556174; font-size: 11px; font-weight: 650; }
@@ -1440,6 +1555,8 @@ select:focus, input:focus, textarea:focus { border-color: #8792ed; box-shadow: 0
 .theme-dark .editor-actions { background: #1c2532; }
 .theme-dark .modal-close { background: transparent; }
 .theme-dark .modal-close:hover { background: #303b4c; }
+.theme-dark .unlock-icon { border-color: #3a456b; background: linear-gradient(145deg, #303a58, #293149); color: #b7c0ff; }
+.theme-dark .unlock-input-icon { stroke: #a5b0c1; }
 .theme-dark .alert-error { border-color: #63434a; background: #38272e; color: #ffc0c0; }
 .theme-dark .alert-success { border-color: #345746; background: #20362e; color: #b0e1c1; }
 .theme-dark .form-error { color: #ffaaaa; }
@@ -1518,6 +1635,9 @@ select:focus, input:focus, textarea:focus { border-color: #8792ed; box-shadow: 0
   .key-value-list { grid-template-columns: minmax(0, 34%) minmax(0, 1fr); gap: 8px 10px; }
   .modal-backdrop { align-items: end; padding: 0; }
   .modal-card { width: 100%; max-height: min(90dvh, 850px); padding: 25px 20px; border-radius: 18px 18px 0 0; }
+  .unlock-backdrop { align-items: center; padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)); }
+  .unlock-card { width: min(100%, 430px); max-height: calc(100dvh - 28px); padding: 26px 22px; border-radius: 20px; }
+  .unlock-actions .button { min-width: 0; flex: 1; }
   .editor-actions { bottom: -25px; }
   .login-card { padding: 30px 24px; }
   .pair-editor { grid-template-columns: minmax(0, 1fr) 28px; gap: 6px; }

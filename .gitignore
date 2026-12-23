@@ -1,6 +1,8 @@
 .DS_Store
 node_modules
 /dist
+.netlify
+/server/data/database.json
 
 
 # local env files

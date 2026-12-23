@@ -1,6 +1,6 @@
 # MyDigitalWorld
 
-A responsive Vue 3 content editor with Firestore-backed tabs, frames, fields, and image documents.
+A responsive Vue 3 content editor with a local JSON mode and a Netlify-hosted mode for secure access from anywhere.
 
 ## Run locally
 
@@ -9,33 +9,35 @@ npm install
 npm run serve
 ```
 
-Create a production build with `npm run build`; run ESLint with `npm run lint`.
+This starts the Vue development server and the local JSON API. The local API stores data in `server/data/database.json`, which is ignored by Git. Its default login password is `Suresh@7989`; set `APP_PASSWORD` or `VUE_APP_LOGIN_PASSWORD` to override it.
 
-## Firebase
+## Deploy to Netlify
 
-The Firebase web app configuration is in `src/firebase.js`. The app uses Cloud Firestore only; it does not initialize Firebase Storage. Configure Firestore rules for the desired users and protect the project before sharing it. This app does not use Firebase Authentication, so its built-in password screen is only a client-side UI gate and is not server-side access control.
+The Netlify build publishes the Vue app and routes `/api/*` to a serverless function. App content and image files are stored in the persistent `mydigitalworld` Netlify Blobs store. Each image uploads separately to stay within Netlify's function request-size limits.
 
-The Firestore structure is:
+1. Push this project to a Git provider and import it as a site in Netlify. The included `netlify.toml` configures the build.
+2. In Netlify environment variables, set `APP_PASSWORD` to a unique password with at least 20 characters. Give it the **Functions** scope. Do not put this value in source code or a `VUE_APP_*` variable.
+3. Deploy the site. The API requires a server-validated, HttpOnly session cookie; all workspace and image endpoints require sign-in.
+4. This working copy's local workspace data was cleared. Skip migration to start with a clean, empty workspace. If you have a separate JSON backup to import, place it at `server/data/database.json`, then create a Netlify personal access token and get the site's ID. In PowerShell, set them for the current terminal and run:
 
-```text
-tabs/{tabId}
-  frames/{frameId}
-    fields/{fieldId}
-  images/{imageId}
-```
+   ```powershell
+   $env:NETLIFY_SITE_ID = "your-netlify-site-id"
+   $env:NETLIFY_AUTH_TOKEN = "your-netlify-personal-access-token"
+   npm run migrate:netlify
+   ```
 
-Field documents contain direct values, key–value pairs, text, or references to image documents. Each image document contains its base64-encoded image bytes and metadata. To stay below Firestore's 1 MiB per-document limit, the app accepts images up to 650 KiB each and up to 10 images per text-and-images field. Firestore has finite free quotas; usage beyond the project's included quotas may require billing.
+   The command imports `server/data/database.json` into Netlify Blobs and prints only item counts. It refuses to overwrite an existing hosted database unless `--replace` is explicitly supplied. Keep the token private and remove it from the terminal environment after migration.
 
-Firestore security rules must permit the relevant tab, frame, field, and image reads/writes for your intended users. Do not use unrestricted public rules for a deployed app. The Firebase config is public client configuration; it is not an access-control mechanism.
+5. Redeploy after setting or changing Netlify environment variables. Sign in to the Netlify site with the `APP_PASSWORD` you configured.
 
-## App behavior
+Netlify Blobs provides persistent app data across deploys. This app is designed as a single-owner workspace protected by one shared password, not a multi-user account system. The separate edit-lock password only controls the interface; sign-in protects the API.
 
-- Create, rename, and delete tabs and frames. Frame creation is separate from field creation.
-- Select a frame, then add direct, key–value, or text-and-images fields. Fields can be edited or deleted.
-- Add, replace, remove, and zoom images in a text-and-images field.
-- The password screen defaults to `Suresh@7989`; set `VUE_APP_LOGIN_PASSWORD` at build time to override it. The session expires after one hour. This client-side password is visible in the browser bundle and must not be treated as authentication.
-- Rename and delete controls start locked. Use the edit-lock control in the top bar and the edit password (defaults to `MVS`) to unlock them for the current page session; lock them again at any time. Set `VUE_APP_EDIT_PASSWORD` at build time to override that password. This is also a client-side UI gate, not server-side authorization.
-- The sidebar becomes a drawer on narrow screens and can be opened or closed from the top bar.
-- Field cards, image grids, key–value editors, and dialogs reflow for narrow mobile screens.
-- The field-type menu is positioned against the viewport, opens above or below as space allows, and remains usable inside the scrollable content area.
-- Use the theme toggle on the login screen or in the workspace top bar to switch between light and dark themes. The preference is saved in this browser.
+## Data and development
+
+- The local JSON file is not automatically uploaded during deploy. Use the migration command when you are ready to move your data.
+- Set `MYDIGITALWORLD_DATA_FILE` locally to use a different JSON file.
+- `npm run lint` checks the Vue project, and `npm run build` creates the production site.
+- Local image limits are 650 KiB per image and 10 images per text-and-images field.
+- Tabs, frames, and fields refresh every five seconds while the app is visible. Image bytes are served separately and cached.
+
+The local Node server is for local development. Do not expose it directly to the internet; use the Netlify deployment and its authenticated API.
